@@ -12,20 +12,46 @@ def new_patient(age_group, weight, sensitivity, carb_ratio):
             "last_hour": None, "last_units": 0, "log": None}
 
 def insert(node, hour, record):  # binary search tree, ordered by hour
-    if node is None:
-        return [hour, record, None, None]  # hour, record, left, right
-    side = 2 if hour < node[0] else 3
-    node[side] = insert(node[side], hour, record)
-    return node
+    if node is None:  # we found an empty spot
+        return [hour, record, None, None]  # make a new node: hour, record, left, right
+    side = 2 if hour < node[0] else 3  # earlier hours go left, the rest go right
+    node[side] = insert(node[side], hour, record)  # keep going down that side
+    return node  # give the node back so the parent stays linked
+
+def find(node, hour):  # search the tree for one exact hour
+    if node is None:  # ran out of tree, so the hour is not there
+        return None  # nothing found
+    if hour == node[0]:  # this node has the hour we want
+        return node[1]  # give back its record
+    return find(node[2] if hour < node[0] else node[3], hour)  # look left if earlier, else right
+
+def remove(node, hour):  # delete one reading by its hour
+    if node is None:  # hour is not in the tree
+        return None  # nothing to delete
+    if hour < node[0]:  # the hour is earlier than this node
+        node[2] = remove(node[2], hour)  # delete from the left side
+    elif hour > node[0]:  # the hour is later than this node
+        node[3] = remove(node[3], hour)  # delete from the right side
+    elif node[2] is None:  # found it, and it has no left child
+        return node[3]  # the right child takes its place
+    elif node[3] is None:  # found it, and it has no right child
+        return node[2]  # the left child takes its place
+    else:  # found it, and it has two children
+        small = node[3]  # start at the right child
+        while small[2]:  # keep going left to find the next hour in order
+            small = small[2]  # step left
+        node[0], node[1] = small[0], small[1]  # copy that next hour and record up here
+        node[3] = remove(node[3], small[0])  # delete the copy lower down
+    return node  # give the node back so the parent stays linked
 
 def show(node, start=0, end=24):  # in-order traversal, only hours start to end
-    if node:
-        if node[0] > start:
-            show(node[2], start, end)
-        if start <= node[0] <= end:
-            print(f"   hour {node[0]:g}: {node[1]}")
-        if node[0] <= end:
-            show(node[3], start, end)
+    if node:  # stop at an empty spot
+        if node[0] > start:  # the left side can only matter if this hour is past start
+            show(node[2], start, end)  # print the earlier hours first
+        if start <= node[0] <= end:  # only print hours inside the range
+            print(f"   hour {node[0]:g}: {node[1]}")  # print this reading
+        if node[0] <= end:  # the right side can only matter if this hour is not past end
+            show(node[3], start, end)  # print the later hours last
 
 def calc_dose(p, glucose, carbs, hour):
     if glucose < 70:
@@ -88,11 +114,11 @@ def give_dose(pid):  # the main thing the program does
     print(f">>> Give {dose} units ({why})")
 
 def more():  # the other data structure operations
-    choice = input("2 Add  3 Search  4 Delete  5 Schedule  6 Cancel dose  7 Time search: ")
+    choice = input("2 Add  3 Search  4 Delete  5 Schedule  6 Cancel dose  7 Time range  8 Find hour  9 Delete hour: ")
     if choice == "5":
         print("Next due (hour, patient):", sorted(schedule) or "nothing yet")
         return
-    if choice not in ("2", "3", "4", "6", "7"):
+    if choice not in ("2", "3", "4", "6", "7", "8", "9"):
         return
     pid = input("Patient ID: ")
     if choice == "2":
@@ -117,6 +143,16 @@ def more():  # the other data structure operations
     elif choice == "6":
         cancel(pid)
         print("Scheduled dose cancelled")
+    elif choice == "8":
+        hour = ask_number("Hour to find: ", 0)
+        print(find(patients[pid]["log"], hour) or "No reading at that hour")
+    elif choice == "9":
+        hour = ask_number("Hour to delete: ", 0)
+        if find(patients[pid]["log"], hour) is None:
+            print("No reading at that hour")
+        else:
+            patients[pid]["log"] = remove(patients[pid]["log"], hour)
+            print("Reading deleted")
     else:
         start = ask_number("From hour: ", 0)
         end = ask_number("To hour: ", 0)
